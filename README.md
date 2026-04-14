@@ -10,11 +10,20 @@ reproduction notes. The paper PDF is pinned at `docs/2604.09168.pdf`.
 ## Quick start
 
 ```bash
-uv venv .venv
-. .venv/bin/activate
-uv pip install -e '.[dev]'
-pytest -q
+make install    # auto-detects NVIDIA driver -> CUDA wheels, else CPU
+make test       # pytest suite
+make smoke      # 30s-2min end-to-end train smoke (GPU/CPU auto)
 ```
+
+Explicit variant selection if you need it:
+
+```bash
+make install-cuda   # force CUDA 12.4 torch wheels
+make install-cpu    # force CPU torch wheels (CI default)
+```
+
+`pyproject.toml` pins `torch>=2.5` only; the CPU/CUDA split is a wheel-index
+choice made at install time. This avoids locking the package to one variant.
 
 ## Layout
 
