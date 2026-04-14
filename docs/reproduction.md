@@ -26,6 +26,21 @@ steps (`tests/e2e/test_ilsd_convergence.py`). Not a quality claim, a wiring clai
 on UCF-101, Figure 4 pareto. These require the pretrained MaskGIT/MAGVIT tokenizer,
 ImageNet, 500K steps at batch 512, and Inception weights for FID — none shipped here.
 
+## Single-GPU budget on an RTX 4080 (16 GB)
+
+With BF16 + gradient checkpointing + accumulation to effective batch 512 and
+``examples/train_paper_scale.py`` as the entry point:
+
+| Config | Paper params | 500K-step estimate | 100K-step smoke |
+|---|---|---|---|
+| ELT (8N×3L) @ dim=1024 | 101M | ~9–12 days | ~2 days |
+| ELT-L (12N×2L) @ dim=1024 | 152M | ~12–15 days | ~2.5 days |
+| **ELT-XL (7N×4L) @ dim=1152** | 111M | ~12–15 days | ~2.5 days |
+
+If your goal is *prove ILSD trains end-to-end*, run `python examples/smoke_train.py`
+first — 12 seconds on this GPU, 34 seconds on CPU, drives masked-token accuracy to
+>90% on a learnable synthetic task.
+
 The paper uses Adam, batch 512, 500K steps, classifier-free guidance (10% dropout),
 MaskGIT iterative decoding for images and DDPM with sigmoid-weighted MSE for video.
 
@@ -43,13 +58,37 @@ layers, 2 loops) to keep gates under ten seconds on commodity hardware.
 
 ## How to scale up
 
-1. Provision a pretrained tokenizer (MaskGIT for images, MAGVIT for video). ELT
-   accepts pre-tokenized integer sequences; the tokenizer is out of scope.
-2. Replace `SyntheticMaskGITBatch` with a real dataloader.
-3. Use `fixtures/configs/paper_elt_7n4l.json` as a starting config; tune `dim`, `N`,
-   `L_max` per Table 1.
-4. Keep `deterministic=True` until you have a regression baseline; disable only when the
-   throughput loss is justified.
+The trainer supports everything needed to run paper-scale on a single-node GPU:
+
+- **Mixed precision** — `TrainConfig(precision="bf16")` is the default; Ada+
+  GPUs (RTX 4080/4090, H100) don't need a GradScaler. Use `"fp16"` only on
+  pre-Ampere silicon.
+- **Gradient checkpointing** — `TrainConfig(grad_checkpointing=True)` recomputes
+  activations through each shared-block loop iteration; lets paper-scale
+  batches fit 16 GB VRAM.
+- **Gradient accumulation** — `TrainConfig(micro_batch=16, grad_accum_steps=32)`
+  produces an effective batch of 512 on a single GPU; `effective_batch` is
+  exposed on the config.
+- **Cosine LR + warmup** — `TrainConfig(base_lr=3e-4, min_lr=3e-5,
+  warmup_steps=5_000, total_steps=500_000)` — matches the shape used across
+  DiT/MaskGIT/ELT.
+- **EMA of weights** — `TrainConfig(ema_decay=0.9999)`; swap in for eval with
+  `ema.apply_to(model)`.
+- **Checkpoint/resume** — `train_loop(..., checkpoint_every=5000,
+  checkpoint_path=...)` writes a full snapshot; pass
+  `resume_from=<path>` to continue from the last saved step. Model +
+  optimizer + EMA + RNG + step are restored.
+
+Still not shipped (out of scope for this repo):
+
+1. **Pretrained tokenizer** — MaskGIT (images) or MAGVIT (video). The trainer
+   takes pre-tokenized integer sequences; bring your own tokenizer.
+2. **Real dataloader** — see `examples/train_paper_scale.py` for the `batch_fn`
+   contract. A WebDataset or FFCV loader for ImageNet slots into a few lines.
+3. **FID / IS / FVD eval** — requires Inception and the paper's eval protocol.
+4. **Classifier-free guidance** — 10% label drop at train time and guidance
+   scale 3.0 at sample time per the paper; wire into your dataloader and
+   `sample_maskgit` call.
 
 ## Known divergences from the paper
 

@@ -166,6 +166,65 @@ class DiffusionConfig(_FrozenBase):
     schedule: Literal["cosine", "shifted_cosine"] = "shifted_cosine"
 
 
+class TrainConfig(_FrozenBase):
+    """Training-runtime configuration.
+
+    All fields are independent of model topology; the same ``ELTConfig`` can be
+    trained under many ``TrainConfig``'s (different batch size, precision, etc.).
+    """
+
+    # Optimization
+    base_lr: float = Field(default=1e-4, gt=0, le=1.0, description="Peak LR after warmup.")
+    min_lr: float = Field(default=1e-6, ge=0, description="Floor LR at end of cosine decay.")
+    weight_decay: float = Field(default=0.0, ge=0, le=1.0)
+    beta1: float = Field(default=0.9, gt=0, lt=1)
+    beta2: float = Field(default=0.95, gt=0, lt=1)
+    grad_clip: float = Field(default=1.0, ge=0, description="0 disables clipping.")
+
+    # Schedule
+    total_steps: int = Field(default=500_000, gt=0, le=10_000_000)
+    warmup_steps: int = Field(default=1_000, ge=0)
+
+    # Batch / accumulation
+    micro_batch: int = Field(
+        default=16, gt=0, le=4096, description="Per-device micro-batch size."
+    )
+    grad_accum_steps: int = Field(
+        default=1, gt=0, le=1024, description="Micro-batches per optimizer step."
+    )
+
+    # Mixed precision — 'bf16' preferred on Ada+ GPUs; 'fp16' needs GradScaler.
+    precision: Literal["fp32", "bf16", "fp16"] = "bf16"
+
+    # Memory tradeoff
+    grad_checkpointing: bool = Field(
+        default=False,
+        description="Recompute activations in backward to fit larger models.",
+    )
+
+    # EMA — disabled when decay is None; typical value 0.9999 for generative models.
+    ema_decay: float | None = Field(default=None, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _min_lr_le_base(self) -> Self:
+        if self.min_lr > self.base_lr:
+            msg = f"min_lr ({self.min_lr}) must be <= base_lr ({self.base_lr})"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _warmup_lt_total(self) -> Self:
+        if self.warmup_steps >= self.total_steps:
+            msg = f"warmup_steps ({self.warmup_steps}) must be < total_steps ({self.total_steps})"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def effective_batch(self) -> int:
+        """Logical batch size after accumulation: ``micro_batch * grad_accum_steps``."""
+        return self.micro_batch * self.grad_accum_steps
+
+
 class ELTConfig(_FrozenBase):
     """Top-level ELT model + training config."""
 
@@ -173,6 +232,7 @@ class ELTConfig(_FrozenBase):
     loop: LoopConfig = Field(default_factory=LoopConfig)
     ilsd: ILSDConfig = Field(default_factory=ILSDConfig)
     head: MaskGITConfig | DiffusionConfig = Field(default_factory=MaskGITConfig)
+    train: TrainConfig = Field(default_factory=TrainConfig)
     seed: int = Field(default=0, ge=0, le=2**32 - 1, description="Deterministic seed anchor.")
     deterministic: bool = Field(
         default=True,

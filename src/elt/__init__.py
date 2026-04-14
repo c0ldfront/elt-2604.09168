@@ -15,6 +15,7 @@ from elt.config import (
     ILSDConfig,
     LoopConfig,
     MaskGITConfig,
+    TrainConfig,
     TransformerConfig,
 )
 from elt.models.looped import LoopedTransformer
@@ -28,6 +29,7 @@ __all__ = [
     "LoopConfig",
     "LoopedTransformer",
     "MaskGITConfig",
+    "TrainConfig",
     "TransformerConfig",
     "__version__",
     "ilsd_step",

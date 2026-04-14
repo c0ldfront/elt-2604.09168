@@ -19,20 +19,27 @@ checkpoint serves many compute budgets.
 
 ```
 src/elt/
-├── config.py              pydantic v2 configs (TransformerConfig, LoopConfig, …)
+├── config.py              pydantic v2 configs (TransformerConfig, LoopConfig,
+│                          ILSDConfig, MaskGITConfig, DiffusionConfig, TrainConfig,
+│                          ELTConfig)
 ├── models/
 │   ├── block.py           TransformerLayer, SharedBlock (eq. 3)
-│   └── looped.py          LoopedTransformer (eq. 4) with MaskGIT or Diffusion head
+│   └── looped.py          LoopedTransformer (eq. 4) + gradient-checkpointing toggle
 ├── training/
 │   ├── losses.py          L_GT, L_dist (eq. 6, 7, 8, 9), λ(k) schedule
 │   ├── ilsd.py            ILSDLoss + ilsd_step (eq. 5)
-│   └── trainer.py         reference training loop with audit emission
+│   ├── schedules.py       cosine_with_warmup LR (pure function, resume-safe)
+│   ├── ema.py             ExponentialMovingAverage of weights
+│   ├── precision.py       AMP autocast context + GradScaler factory
+│   └── trainer.py         train_loop: AMP + checkpointing + accumulation +
+│                          cosine+warmup + EMA + resume + audit
 ├── sampling/
 │   ├── anytime.py         early-exit forward for l ∈ [L_min, L_max]
 │   └── maskgit_sampler.py cosine-masked iterative decode
 ├── io/
-│   ├── checkpoints.py     safetensors only — no pickle
-│   └── config_io.py       JSON only — no YAML
+│   ├── checkpoints.py     safetensors only — model-only state dict
+│   ├── config_io.py       JSON only — no YAML
+│   └── training_state.py  full run snapshot (model + optimizer + EMA + RNG + step)
 ├── security/
 │   ├── bounds.py          loop / token / batch bounds checks
 │   ├── determinism.py     deterministic CUDA + RNG seeding

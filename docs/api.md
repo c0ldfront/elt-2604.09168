@@ -11,7 +11,8 @@ All public names are re-exported from `elt`; submodule paths are stable.
 | `ILSDConfig` | `lambda(k)` curriculum, student sampler | eq. 5 |
 | `MaskGITConfig` | Discrete-token head | eq. 6/7 |
 | `DiffusionConfig` | Continuous-latent head | eq. 8/9 |
-| `ELTConfig` | Top-level config (immutable, `extra="forbid"`) | full model |
+| `TrainConfig` | Training runtime (LR, batch, AMP, EMA, accumulation, checkpointing) | — |
+| `ELTConfig` | Top-level config (immutable, `extra="forbid"`) — nests all of the above | full model |
 
 All configs are frozen pydantic v2 models. `ELTConfig.model_validate_json` is the only
 supported load path.
@@ -26,15 +27,28 @@ supported load path.
 
 ## Training (`elt.training`)
 
+Losses (paper equations):
 - `masked_cross_entropy(logits, targets, mask)` — eq. 6.
 - `kl_distillation(student_logits, teacher_logits, mask)` — eq. 7. Teacher grad blocked.
 - `diffusion_mse(pred, target, weight)` — eq. 8.
 - `diffusion_distillation(student, teacher, weight)` — eq. 9.
-- `lambda_schedule(step, K, lambda_max, lambda_min)` — linear curriculum.
+- `lambda_schedule(step, K, lambda_max, lambda_min)` — ILSD λ(k) curriculum.
 - `sample_student_loops(loops_min, loops_max, generator)` — `l_ss` draw.
 - `ILSDLoss(cfg)(…)` — eq. 5 aggregator.
-- `ilsd_step(model, loss_fn, inputs, …)` — one training step.
-- `train(cfg, steps, batch_size, lr, audit_path)` — reference driver.
+- `ilsd_step(model, loss_fn, inputs, …)` — one teacher+student forward.
+
+Runtime:
+- `cosine_with_warmup(step, warmup_steps, total_steps, base_lr, min_lr)` — LR.
+- `linear_warmup` / `cosine_decay` — composable pieces.
+- `ExponentialMovingAverage(model, decay)` — `update()`, `apply_to(model)` context
+  manager, `state_dict` / `load_state_dict`.
+- `autocast_ctx(precision, device_type)` — AMP context (fp32/bf16/fp16).
+- `make_grad_scaler(precision, device_type)` — GradScaler factory (fp16 only).
+- `build_optimizer(model, train_cfg)` — AdamW with paper betas.
+- `train_loop(cfg, batch_fn, …)` — full driver (AMP + checkpointing + accumulation
+  + cosine warmup + EMA + resume + audit).
+- `train(cfg, steps, batch_size, lr, audit_path)` — synthetic wrapper used by
+  tests and smoke runs; internally calls `train_loop`.
 
 ## Sampling (`elt.sampling`)
 
@@ -44,8 +58,12 @@ supported load path.
 
 ## IO (`elt.io`)
 
-- `save_checkpoint(model, path)` / `load_checkpoint(model, path, strict=True)` — safetensors.
+- `save_checkpoint(model, path)` / `load_checkpoint(model, path, strict=True)` — model-
+  only safetensors.
 - `save_config(cfg, path)` / `load_config(path, model)` — JSON only.
+- `save_state(TrainingState, path)` / `load_state(path, model=…, optimizer=…, ema=…)`
+  — full run snapshot: model + optimizer tensors + EMA shadow + RNG + step counter.
+  Tensor half goes to ``<path>.safetensors``, metadata half to ``<path>.json``.
 
 ## Security (`elt.security`)
 

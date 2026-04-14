@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 import torch
 from torch import Tensor, nn
+from torch.utils.checkpoint import checkpoint
 
 from elt.config import ELTConfig, MaskGITConfig
 from elt.models.block import SharedBlock, sinusoidal_positions
@@ -48,6 +49,12 @@ class LoopedTransformer(nn.Module):
             sinusoidal_positions(self._num_tokens(), cfg.transformer.dim),
             persistent=False,
         )
+        # Activation-recompute toggle; enabled by the trainer, ignored at eval.
+        self._grad_checkpointing: bool = False
+
+    def set_gradient_checkpointing(self, enabled: bool) -> None:
+        """Toggle activation recomputation on each shared-block loop iteration."""
+        self._grad_checkpointing = bool(enabled)
 
     # ------------------------------------------------------------------
     # Construction helpers
@@ -83,7 +90,8 @@ class LoopedTransformer(nn.Module):
         else:
             check_sequence_shape(x, expected_rank=3, max_tokens=self._num_tokens())
             h = self.embed(x)
-        out: Tensor = h + self.pos_embed.unsqueeze(0)
+        pos: Tensor = self.pos_embed  # type: ignore[assignment]
+        out: Tensor = h + pos.unsqueeze(0)
         return out
 
     def forward(self, x: Tensor, *, loops: int | None = None) -> LoopedOutput:
@@ -96,8 +104,12 @@ class LoopedTransformer(nn.Module):
         check_loops(effective_loops, loops_min=loop_cfg.loops_min, loops_max=loop_cfg.loops_max)
 
         h = self.embed_inputs(x)
-        for _ in range(effective_loops):
-            h = self.shared_block(h)
+        if self._grad_checkpointing and self.training and h.requires_grad:
+            for _ in range(effective_loops):
+                h = checkpoint(self.shared_block, h, use_reentrant=False)
+        else:
+            for _ in range(effective_loops):
+                h = self.shared_block(h)
         h = self.norm(h)
         logits = self.head(h)
         return LoopedOutput(logits=logits, loops_executed=effective_loops)

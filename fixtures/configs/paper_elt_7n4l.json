@@ -1,7 +1,7 @@
 {
   "transformer": {
-    "dim": 384,
-    "num_heads": 6,
+    "dim": 1152,
+    "num_heads": 16,
     "mlp_ratio": 4.0,
     "dropout": 0.0,
     "norm_eps": 1e-06
@@ -23,6 +23,21 @@
     "num_tokens": 256,
     "mask_token_id": 1023,
     "label_smoothing": 0.0
+  },
+  "train": {
+    "base_lr": 3e-4,
+    "min_lr": 3e-5,
+    "weight_decay": 0.01,
+    "beta1": 0.9,
+    "beta2": 0.95,
+    "grad_clip": 1.0,
+    "total_steps": 500000,
+    "warmup_steps": 5000,
+    "micro_batch": 16,
+    "grad_accum_steps": 32,
+    "precision": "bf16",
+    "grad_checkpointing": true,
+    "ema_decay": 0.9999
   },
   "seed": 0,
   "deterministic": true
