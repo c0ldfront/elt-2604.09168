@@ -25,6 +25,11 @@ dependencies = [
     "numpy>=2.4",
     "torch>=2.5",
     "typing-extensions>=4.13",
+    # Security pin: torch declares `setuptools` as a runtime dep with no
+    # version bound, so resolvers can pick a vulnerable release. 78.1.1
+    # closes PYSEC-2025-49. Remove when torch upstream pins, or when we
+    # ship a hash-locked uv.lock (see docs/ROADMAP.md).
+    "setuptools>=78.1.1",
 ]
 
 [project.urls]

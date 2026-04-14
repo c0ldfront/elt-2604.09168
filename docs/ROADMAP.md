@@ -64,7 +64,15 @@ standalone; close in any order.
   format).
 - [ ] **`uv.lock` with hash-pinned dependencies** — today's `pyproject.toml`
   has lower-bound pins only, which means fresh installs can drift. A committed
-  lockfile with SHA-256 per wheel eliminates that.
+  lockfile with SHA-256 per wheel eliminates that and retires the per-CVE
+  security pins listed below.
+
+  Interim security pins currently in `pyproject.toml` (remove when the lockfile
+  lands or when upstream constrains it):
+
+  | Dep | Pin | Reason |
+  |---|---|---|
+  | `setuptools>=78.1.1` | lower bound | `torch` declares `setuptools` with no version bound; 78.1.1 closes PYSEC-2025-49 |
 - [ ] **SBOM generation in CI** — CycloneDX or SPDX emitted from the lockfile
   on every build; uploaded as a release artifact.
 - [ ] **Secrets scanning** — `gitleaks` or `trufflehog` as a pre-commit hook
