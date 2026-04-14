@@ -1,0 +1,29 @@
+{
+  "transformer": {
+    "dim": 384,
+    "num_heads": 6,
+    "mlp_ratio": 4.0,
+    "dropout": 0.0,
+    "norm_eps": 1e-06
+  },
+  "loop": {
+    "num_layers": 7,
+    "loops_max": 4,
+    "loops_min": 1
+  },
+  "ilsd": {
+    "lambda_max": 1.0,
+    "lambda_min": 0.0,
+    "curriculum_steps": 500000,
+    "student_sampler": "uniform"
+  },
+  "head": {
+    "family": "maskgit",
+    "vocab_size": 1024,
+    "num_tokens": 256,
+    "mask_token_id": 1023,
+    "label_smoothing": 0.0
+  },
+  "seed": 0,
+  "deterministic": true
+}

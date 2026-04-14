@@ -1,0 +1,95 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "elt"
+version = "0.1.0"
+description = "Hardened reproduction of Elastic Looped Transformers for Visual Generation (arXiv:2604.09168)"
+readme = "README.md"
+requires-python = ">=3.10,<3.15"
+license = { text = "Apache-2.0" }
+authors = [{ name = "ELT Port Team" }]
+keywords = ["elt", "looped-transformer", "ilsd", "visual-generation", "high-assurance"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+dependencies = [
+    "pydantic>=2.13,<3",
+    "pydantic-settings>=2.7",
+    "safetensors>=0.7",
+    "numpy>=2.4",
+    "torch>=2.5",
+    "typing-extensions>=4.13",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9",
+    "pytest-cov>=7",
+    "hypothesis>=6.150",
+    "ruff>=0.15",
+    "mypy>=1.20",
+    "pip-audit>=2.10",
+]
+
+[project.scripts]
+elt = "elt.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/elt"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "A", "S", "SIM", "RET", "PL", "RUF"]
+ignore = ["PLR0913", "S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLR2004"]
+"examples/**" = ["S", "PLR2004", "T"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_any_generics = true
+no_implicit_reexport = true
+files = ["src/elt", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["torch.*", "safetensors.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "unit: fast isolated unit tests",
+    "integration: component integration tests",
+    "e2e: end-to-end tests spanning train+sample",
+    "slow: tests taking more than a second",
+]
+
+[tool.coverage.run]
+source = ["src/elt"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
