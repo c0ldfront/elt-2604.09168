@@ -261,8 +261,8 @@ def train(
     # Shallow-override the train config with the requested step budget and LR
     # so callers keep the simple signature while we pick up the full machinery.
     overrides: dict[str, object] = {
-        "total_steps": steps,
-        "warmup_steps": max(1, steps // 10),
+        "total_steps": max(steps, 2),  # warmup must be strictly < total
+        "warmup_steps": max(0, min(steps // 10, steps - 1)),
         "base_lr": lr,
         "min_lr": min(lr, cfg.train.min_lr),
         "micro_batch": batch_size,

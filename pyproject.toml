@@ -27,6 +27,12 @@ dependencies = [
     "typing-extensions>=4.13",
 ]
 
+[project.urls]
+Homepage = "https://github.com/c0ldfront/elt-2604.09168"
+Repository = "https://github.com/c0ldfront/elt-2604.09168"
+Issues = "https://github.com/c0ldfront/elt-2604.09168/issues"
+Paper = "https://arxiv.org/abs/2604.09168"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=9",
@@ -42,6 +48,8 @@ elt = "elt.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/elt"]
+# Ship the PEP 561 marker so downstream consumers see ELT as a typed package.
+include = ["src/elt/py.typed"]
 
 [tool.ruff]
 line-length = 100
