@@ -4,36 +4,62 @@ Hardened reproduction of **Elastic Looped Transformers for Visual Generation**
 (Goyal, Agrawal, Anil, Jain, Paul, Kusupati — Google DeepMind, 2026;
 [arXiv:2604.09168](https://arxiv.org/abs/2604.09168)).
 
-See `docs/` for the full architecture, threat model, API reference, and
-reproduction notes. The paper PDF is pinned at `docs/2604.09168.pdf`.
+The shared block `g_Θ` is applied `L` times (eq. 4) so effective depth `N×L`
+is decoupled from parameter count. Intra-Loop Self-Distillation (eq. 5) makes
+every loop count in `[L_min, L_max]` a usable exit — one trained checkpoint
+serves many compute budgets via any-time inference.
 
-## Quick start
-
-```bash
-make install    # auto-detects NVIDIA driver -> CUDA wheels, else CPU
-make test       # pytest suite
-make smoke      # 30s-2min end-to-end train smoke (GPU/CPU auto)
-```
-
-Explicit variant selection if you need it:
+## 60-second tour
 
 ```bash
-make install-cuda   # force CUDA 12.8 torch wheels (cu128)
-make install-cpu    # force CPU torch wheels (CI default)
+make install    # auto: CUDA wheels if NVIDIA driver, else CPU
+make smoke      # 12-34s end-to-end training on a learnable synthetic task
+make test       # 128 tests, 90.86% coverage
 ```
 
-`pyproject.toml` pins `torch>=2.5` only; the CPU/CUDA split is a wheel-index
-choice made at install time. This avoids locking the package to one variant.
+Expected smoke tail:
+
+```json
+{"step": 399, "loss": 0.2168, "acc_L1": 0.925, "acc_L2": 0.935}
+{"wall_seconds": 11.1, "final_acc_L1": 0.925, "final_acc_L2": 0.935}
+```
+
+For the step-by-step walkthrough (train a model, sample, any-time inference,
+env vars, checkpoint/resume, paper-scale template, troubleshooting) see
+**[`docs/USAGE.md`](docs/USAGE.md)**.
+
+Explicit install-variant selection:
+
+```bash
+make install-cuda   # cu128 torch wheels (RTX 20-series+)
+make install-cpu    # CPU torch wheels (CI / macOS / no GPU)
+```
+
+`pyproject.toml` declares `torch>=2.7` as a lower bound only — the CPU/CUDA
+split is a wheel-index choice made at install time.
 
 ## Layout
 
 ```
-src/elt/      models, training, sampling, io, security
-tests/            unit, integration, e2e
-fixtures/         deterministic sample payloads
-examples/         runnable reference scripts
-docs/             paper PDF + enterprise documentation
+src/elt/      models, training, sampling, io, security, settings, log
+tests/        unit, integration, e2e (128 tests)
+fixtures/     deterministic sample configs
+examples/     quickstart, smoke_train, anytime_inference, train_paper_scale
+docs/         paper PDF, USAGE, architecture, API, threat model, reproduction,
+              ROADMAP, system prompt
 ```
+
+## Docs
+
+- **[`docs/USAGE.md`](docs/USAGE.md)** — install → first run → sample →
+  any-time → env vars → checkpoint/resume → paper scale → troubleshooting.
+- [`docs/architecture.md`](docs/architecture.md) — module map + data flow.
+- [`docs/api.md`](docs/api.md) — public API surface.
+- [`docs/reproduction.md`](docs/reproduction.md) — paper anchors, determinism,
+  scale-up on a single GPU.
+- [`docs/threat-model.md`](docs/threat-model.md) — STRIDE with executable
+  controls.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — what's in, what's open.
 
 ## Runtime settings (env vars)
 
