@@ -147,6 +147,15 @@ class MaskGITConfig(_FrozenBase):
     num_tokens: int = Field(default=256, gt=0, le=MAX_TOKENS, description="Grid size e.g. 16x16.")
     mask_token_id: int = Field(default=1023, ge=0)
     label_smoothing: float = Field(default=0.0, ge=0, le=0.5)
+    num_classes: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Class-conditional label space. ``None`` = unconditional. The model "
+            "reserves ``num_classes`` as the null/unconditional class id used by "
+            "classifier-free guidance."
+        ),
+    )
 
     @model_validator(mode="after")
     def _mask_in_vocab(self) -> Self:
@@ -154,6 +163,11 @@ class MaskGITConfig(_FrozenBase):
             msg = "mask_token_id must be < vocab_size"
             raise ValueError(msg)
         return self
+
+    @property
+    def null_class_id(self) -> int | None:
+        """Null-class id used at sample time for the unconditional CFG branch."""
+        return self.num_classes
 
 
 class DiffusionConfig(_FrozenBase):

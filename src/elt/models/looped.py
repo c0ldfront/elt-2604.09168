@@ -44,6 +44,7 @@ class LoopedTransformer(nn.Module):
         self.norm = nn.LayerNorm(cfg.transformer.dim, eps=cfg.transformer.norm_eps)
         self.head = self._build_head()
         self.embed = self._build_embedding()
+        self.class_embed = self._build_class_embedding()
         self.register_buffer(
             "pos_embed",
             sinusoidal_positions(self._num_tokens(), cfg.transformer.dim),
@@ -76,6 +77,18 @@ class LoopedTransformer(nn.Module):
             return nn.Embedding(head.vocab_size, dim)
         return nn.Linear(head.latent_dim, dim, bias=True)
 
+    def _build_class_embedding(self) -> nn.Module | None:
+        """Allocate a class-embedding table with ``num_classes + 1`` entries.
+
+        The extra slot is the null-class id used at sample time for the
+        unconditional branch of classifier-free guidance.
+        """
+        head = self.cfg.head
+        dim = self.cfg.transformer.dim
+        if isinstance(head, MaskGITConfig) and head.num_classes is not None:
+            return nn.Embedding(head.num_classes + 1, dim)
+        return None
+
     # ------------------------------------------------------------------
     # Forward
     # ------------------------------------------------------------------
@@ -94,16 +107,35 @@ class LoopedTransformer(nn.Module):
         out: Tensor = h + pos.unsqueeze(0)
         return out
 
-    def forward(self, x: Tensor, *, loops: int | None = None) -> LoopedOutput:
+    def forward(
+        self,
+        x: Tensor,
+        *,
+        loops: int | None = None,
+        class_labels: Tensor | None = None,
+    ) -> LoopedOutput:
         """Apply the shared block ``loops`` times (default: ``loops_max``).
 
         ELT eq. 4: ``F_{(N,L)}(x) = g_Theta( ... g_Theta(x) )`` with ``L`` applications.
+
+        ``class_labels`` (``(B,)`` int64) must be provided when the config
+        declares ``num_classes``. Pass ``null_class_id`` to take the
+        unconditional branch (used for CFG).
         """
         loop_cfg = self.cfg.loop
         effective_loops = loops if loops is not None else loop_cfg.loops_max
         check_loops(effective_loops, loops_min=loop_cfg.loops_min, loops_max=loop_cfg.loops_max)
 
         h = self.embed_inputs(x)
+        if self.class_embed is not None:
+            if class_labels is None:
+                msg = "model is class-conditional but no class_labels were provided"
+                raise ValueError(msg)
+            if class_labels.dim() != 1 or class_labels.shape[0] != h.shape[0]:
+                msg = f"class_labels must be shape (B,); got {tuple(class_labels.shape)}"
+                raise ValueError(msg)
+            class_bias = self.class_embed(class_labels).unsqueeze(1)  # (B, 1, D)
+            h = h + class_bias
         if self._grad_checkpointing and self.training and h.requires_grad:
             for _ in range(effective_loops):
                 h = checkpoint(self.shared_block, h, use_reentrant=False)
