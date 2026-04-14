@@ -18,12 +18,16 @@ from elt.config import (
     TrainConfig,
     TransformerConfig,
 )
+from elt.log import configure as configure_logging
+from elt.log import get_logger
 from elt.models.looped import LoopedTransformer
+from elt.settings import ELTSettings, load_settings
 from elt.training.ilsd import ILSDLoss, ilsd_step
 
 __all__ = [
     "DiffusionConfig",
     "ELTConfig",
+    "ELTSettings",
     "ILSDConfig",
     "ILSDLoss",
     "LoopConfig",
@@ -32,5 +36,8 @@ __all__ = [
     "TrainConfig",
     "TransformerConfig",
     "__version__",
+    "configure_logging",
+    "get_logger",
     "ilsd_step",
+    "load_settings",
 ]

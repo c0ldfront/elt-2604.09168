@@ -70,3 +70,30 @@ Runtime:
 - `seed_everything(seed, deterministic=True)`.
 - `check_loops` / `check_sequence_shape` / `check_batch`.
 - `emit(log_path, event, inputs, outputs, cfg, loops, meta)` — audit record.
+
+## Runtime settings (`elt.settings`)
+
+- `ELTSettings` — pydantic-settings class. Env prefix `ELT_`; honors `.env`
+  and `.env.local`. Fields: `log_level`, `log_json`, `log_stream`,
+  `audit_path`, `device` (`auto`/`cpu`/`cuda`), `deterministic`, `cfg` (nested
+  overlay onto `ELTConfig`).
+- `load_settings(**overrides)` — instantiate from env + keyword overrides.
+- `ELTSettings.resolve_device()` → `torch.device`.
+- `ELTSettings.apply_overrides(cfg)` → returns a new `ELTConfig` with env
+  fields overlaid (deterministic, plus any nested `cfg=...` fields).
+
+Nested overlay example: `ELT_CFG__TRAIN__BASE_LR=3e-4` overrides
+`cfg.train.base_lr` when `apply_overrides` is called.
+
+## Structured logging (`elt.log`)
+
+- `configure(level, json_output, stream, reset)` — install one handler on the
+  root logger. Called automatically on first `get_logger()`.
+- `get_logger(name)` → `logging.Logger`. Use `extra={...}` to attach
+  structured fields; `JSONFormatter` serializes them into the log line.
+- The trainer emits `train_start`, `train_end`, `resumed`,
+  `checkpoint_saved` events with structured context.
+
+The logger is separate from `elt.security.audit`: the audit log is
+tamper-evident (SHA-256, append-only JSON lines); the runtime logger is for
+development and operations visibility.

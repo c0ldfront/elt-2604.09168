@@ -40,6 +40,9 @@ src/elt/
 │   ├── checkpoints.py     safetensors only — model-only state dict
 │   ├── config_io.py       JSON only — no YAML
 │   └── training_state.py  full run snapshot (model + optimizer + EMA + RNG + step)
+├── security/              bounds, deterministic seeding, SHA-256 audit log
+├── settings.py            pydantic-settings runtime layer (ELT_* env vars, .env files)
+└── log.py                 structured JSON logger (root configuration + get_logger)
 ├── security/
 │   ├── bounds.py          loop / token / batch bounds checks
 │   ├── determinism.py     deterministic CUDA + RNG seeding

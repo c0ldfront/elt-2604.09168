@@ -19,12 +19,15 @@ from torch.optim import AdamW
 
 from elt.config import ELTConfig, TrainConfig
 from elt.io.training_state import TrainingState, load_state, save_state
+from elt.log import get_logger
 from elt.models.looped import LoopedTransformer
 from elt.security import audit, seed_everything
 from elt.training.ema import ExponentialMovingAverage
 from elt.training.ilsd import ILSDLoss, ILSDOutput, ilsd_step
 from elt.training.precision import autocast_ctx, make_grad_scaler
 from elt.training.schedules import cosine_with_warmup
+
+_log = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -120,6 +123,24 @@ def train_loop(
     start_step = 0
     if resume_from is not None:
         start_step = _resume(resume_from, model=model, optimizer=optimizer, ema=ema)
+        _log.info(
+            "resumed",
+            extra={"resume_from": str(resume_from), "start_step": start_step},
+        )
+
+    _log.info(
+        "train_start",
+        extra={
+            "device": str(device),
+            "precision": tc.precision,
+            "grad_checkpointing": tc.grad_checkpointing,
+            "grad_accum_steps": tc.grad_accum_steps,
+            "effective_batch": tc.effective_batch,
+            "ema_decay": tc.ema_decay,
+            "total_steps": tc.total_steps,
+            "params": model.parameter_count(),
+        },
+    )
 
     history: list[TrainStep] = []
     model.train()
@@ -195,6 +216,14 @@ def train_loop(
                 TrainingState(step=step + 1, model=model, optimizer=optimizer, ema=ema),
                 checkpoint_path,
             )
+            _log.info(
+                "checkpoint_saved",
+                extra={"step": step + 1, "path": str(checkpoint_path)},
+            )
+    _log.info(
+        "train_end",
+        extra={"steps_run": len(history), "final_loss": history[-1].loss if history else None},
+    )
     return history
 
 

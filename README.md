@@ -35,6 +35,28 @@ examples/         runnable reference scripts
 docs/             paper PDF + enterprise documentation
 ```
 
+## Runtime settings (env vars)
+
+Settings are read from the environment (and `.env` / `.env.local`) via
+`pydantic-settings`. All prefixed with `ELT_`:
+
+```
+ELT_LOG_LEVEL=INFO            # DEBUG | INFO | WARNING | ERROR | CRITICAL
+ELT_LOG_JSON=true             # false -> human-readable text
+ELT_LOG_STREAM=stderr         # stderr | stdout
+ELT_AUDIT_PATH=/var/log/a.log # default audit sink for the trainer
+ELT_DEVICE=auto               # auto | cpu | cuda
+ELT_DETERMINISTIC=true        # overrides ELTConfig.deterministic when set
+ELT_CFG__TRAIN__BASE_LR=3e-4  # double-underscore = nested config override
+```
+
 ## Gates
 
 `ruff`, `mypy --strict`, `pytest --cov` ≥ 85%, `pip-audit`. All must be green.
+
+## Open gaps
+
+See `docs/ROADMAP.md` for the open training-scale (DDP, dataloader,
+tokenizer, FID harness, CFG) and enterprise-hygiene (`LICENSE`,
+`SECURITY.md`, `CHANGELOG.md`, lockfile, SBOM, secrets scan, Dockerfile,
+CODEOWNERS, signed releases) items.

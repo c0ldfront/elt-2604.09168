@@ -12,8 +12,10 @@ from elt import __version__
 from elt.config import ELTConfig
 from elt.io.checkpoints import load_checkpoint, save_checkpoint
 from elt.io.config_io import load_config, save_config
+from elt.log import configure as configure_logging
 from elt.models.looped import LoopedTransformer
 from elt.sampling.maskgit_sampler import sample_maskgit
+from elt.settings import load_settings
 from elt.training.trainer import train
 
 
@@ -46,16 +48,22 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
+    settings = load_settings()
+    configure_logging(
+        level=settings.log_level, json_output=settings.log_json, stream=settings.log_stream
+    )
+
     if args.command == "init-config":
         save_config(ELTConfig(), args.out)
         return 0
     if args.command == "train":
-        cfg = load_config(args.config, ELTConfig)
+        cfg = settings.apply_overrides(load_config(args.config, ELTConfig))
+        audit_target = args.audit or settings.audit_path
         history = train(
             cfg,
             steps=args.steps,
             batch_size=args.batch_size,
-            audit_path=args.audit,
+            audit_path=audit_target,
         )
         if args.checkpoint is not None:
             model = LoopedTransformer(cfg)
@@ -63,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"final_loss": history[-1].loss, "steps": len(history)}))
         return 0
     if args.command == "sample":
-        cfg = load_config(args.config, ELTConfig)
+        cfg = settings.apply_overrides(load_config(args.config, ELTConfig))
         model = LoopedTransformer(cfg)
         load_checkpoint(model, args.checkpoint)
         result = sample_maskgit(
