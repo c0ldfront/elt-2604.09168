@@ -12,6 +12,7 @@ from elt.training.losses import (
     masked_cross_entropy,
     sample_student_loops,
 )
+from elt.training.lr_finder import LRFinderResult, lr_find
 from elt.training.precision import autocast_ctx, dtype_of, make_grad_scaler
 from elt.training.schedules import cosine_decay, cosine_with_warmup, linear_warmup
 from elt.training.trainer import (
@@ -26,6 +27,7 @@ __all__ = [
     "ExponentialMovingAverage",
     "ILSDLoss",
     "ILSDOutput",
+    "LRFinderResult",
     "SyntheticMaskGITBatch",
     "TrainStep",
     "autocast_ctx",
@@ -39,6 +41,7 @@ __all__ = [
     "kl_distillation",
     "lambda_schedule",
     "linear_warmup",
+    "lr_find",
     "make_grad_scaler",
     "masked_cross_entropy",
     "sample_student_loops",

@@ -44,7 +44,8 @@ class TrainStep:
 
 
 Batch = tuple[Tensor, Tensor, Tensor]
-BatchFn = Callable[[int], Batch]  # step -> (inputs, targets, mask)
+BatchFn = Callable[[int], Batch]
+ModelHook = Callable[[nn.Module], nn.Module]  # step -> (inputs, targets, mask)
 
 
 class SyntheticMaskGITBatch:
@@ -99,12 +100,17 @@ def train_loop(
     checkpoint_every: int | None = None,
     checkpoint_path: Path | None = None,
     resume_from: Path | None = None,
+    model_hook: ModelHook | None = None,
 ) -> list[TrainStep]:
     """Bring-your-own-batch training loop.
 
     ``batch_fn(step)`` must return ``(inputs, targets, mask)`` on CPU tensors;
     the trainer moves them to ``device``. All schedule/accumulation/AMP logic
     is handled here — the caller just supplies data.
+
+    ``model_hook`` lets callers wrap the instantiated model before training
+    begins (e.g. DDP or FSDP). Must return an ``nn.Module`` whose ``forward``
+    is compatible with the base ``LoopedTransformer.forward`` contract.
     """
     tc = cfg.train
     if tc.total_steps <= 0:
@@ -113,8 +119,9 @@ def train_loop(
     seed_everything(cfg.seed, deterministic=cfg.deterministic)
 
     device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = LoopedTransformer(cfg).to(device)
-    model.set_gradient_checkpointing(tc.grad_checkpointing)
+    raw_model = LoopedTransformer(cfg).to(device)
+    raw_model.set_gradient_checkpointing(tc.grad_checkpointing)
+    model: nn.Module = model_hook(raw_model) if model_hook is not None else raw_model
     loss_fn = ILSDLoss(cfg).to(device)
     optimizer = build_optimizer(model, tc)
     scaler = make_grad_scaler(tc.precision, device.type)
@@ -138,7 +145,7 @@ def train_loop(
             "effective_batch": tc.effective_batch,
             "ema_decay": tc.ema_decay,
             "total_steps": tc.total_steps,
-            "params": model.parameter_count(),
+            "params": raw_model.parameter_count(),
         },
     )
 
@@ -164,8 +171,13 @@ def train_loop(
             inputs, targets, mask = inputs.to(device), targets.to(device), mask.to(device)
             with autocast_ctx(tc.precision, device.type):
                 out = ilsd_step(
-                    model, loss_fn, inputs, step=step,
-                    targets=targets, mask=mask, generator=gen,
+                    model,  # type: ignore[arg-type]
+                    loss_fn,
+                    inputs,
+                    step=step,
+                    targets=targets,
+                    mask=mask,
+                    generator=gen,
                 )
                 scaled = out.total / tc.grad_accum_steps
             scaler.scale(scaled).backward()
