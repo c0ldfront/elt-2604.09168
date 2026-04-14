@@ -1,0 +1,24 @@
+# Normalize text files to LF on checkout.
+* text=auto eol=lf
+
+# Explicit text files.
+*.py text
+*.md text
+*.toml text
+*.yml text
+*.yaml text
+*.json text
+*.txt text
+Makefile text
+
+# Binary assets — never auto-convert.
+*.pdf binary
+*.safetensors binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+
+# Mark large binaries for linguist so GitHub skips them in language stats.
+docs/*.pdf linguist-documentation

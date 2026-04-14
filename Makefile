@@ -45,6 +45,7 @@ smoke:
 	$(PY) examples/smoke_train.py
 
 audit:
-	$(PY) -m pip_audit --strict || true
+	$(VENV)/bin/pip freeze --exclude-editable | grep -v '^torch' > /tmp/elt-reqs.txt
+	$(PY) -m pip_audit -r /tmp/elt-reqs.txt --strict
 
 all: lint typecheck cov
