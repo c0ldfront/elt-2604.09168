@@ -2,7 +2,10 @@
 
 VENV := .venv
 PY := $(VENV)/bin/python
-CUDA_INDEX := https://download.pytorch.org/whl/cu124
+# cu128 covers every NVIDIA card from Turing forward (compute capability >= 7.5),
+# including Ada (RTX 40-series / RTX PRO 6000 Ada) and Hopper. cu124 is frozen at
+# torch 2.6.0; cu128 tracks current releases (torch 2.11+ at the time of writing).
+CUDA_INDEX := https://download.pytorch.org/whl/cu128
 CPU_INDEX := https://download.pytorch.org/whl/cpu
 
 # Default: auto-detect NVIDIA driver; pick CUDA wheels if present, else CPU.

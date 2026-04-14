@@ -23,7 +23,7 @@ dependencies = [
     "pydantic-settings>=2.7",
     "safetensors>=0.7",
     "numpy>=2.4",
-    "torch>=2.5",
+    "torch>=2.7",
     "typing-extensions>=4.13",
     # Security pin: torch declares `setuptools` as a runtime dep with no
     # version bound, so resolvers can pick a vulnerable release. 78.1.1

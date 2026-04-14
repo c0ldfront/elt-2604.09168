@@ -18,7 +18,7 @@ make smoke      # 30s-2min end-to-end train smoke (GPU/CPU auto)
 Explicit variant selection if you need it:
 
 ```bash
-make install-cuda   # force CUDA 12.4 torch wheels
+make install-cuda   # force CUDA 12.8 torch wheels (cu128)
 make install-cpu    # force CPU torch wheels (CI default)
 ```
 
