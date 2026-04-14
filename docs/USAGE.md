@@ -220,6 +220,107 @@ train_loop(
 )
 ```
 
+## 7a. Distributed training (DDP / FSDP)
+
+Launch under `torchrun`:
+
+```bash
+torchrun --nproc_per_node=4 -m examples.train_paper_scale
+```
+
+Wire it into your own script with the same `batch_fn` contract; swap
+`train_loop` for `ddp_train` or `fsdp_train`:
+
+```python
+from elt.distributed.ddp import ddp_train
+# Equivalent DDP variant; the wrapper handles process-group init via env vars.
+ddp_train(cfg, batch_fn, checkpoint_every=5000,
+          checkpoint_path=Path("artifacts/ckpt/latest"))
+```
+
+FSDP is preferred when the model approaches VRAM limits — it shards
+parameters, gradients, and optimizer state. Use `fsdp_train` with an
+identical signature; FSDP wraps at `TransformerLayer` granularity with BF16
+mixed precision.
+
+## 7b. Learning-rate range test
+
+Before committing to a long run, sweep LRs on a fraction of your data:
+
+```python
+from elt.training.lr_finder import lr_find
+result = lr_find(cfg, batch_fn, lr_min=1e-7, lr_max=1.0, steps=100)
+print(f"suggested base_lr = {result.suggested_lr:.2e}")
+```
+
+Use the suggestion as `TrainConfig.base_lr`.
+
+## 7c. Class conditioning and CFG
+
+Declare classes on the head, then pass labels through every forward pass:
+
+```python
+from elt.config import MaskGITConfig
+cfg.head = MaskGITConfig(vocab_size=1024, num_tokens=256,
+                          mask_token_id=1023, num_classes=1000)
+# Null class id is cfg.head.null_class_id (== num_classes).
+
+# Training — drop 10% of labels per the paper before the forward pass:
+from elt.training.cfg_drop import apply_cfg_dropout
+labels = apply_cfg_dropout(labels, null_class_id=cfg.head.null_class_id,
+                            drop_prob=0.10)
+logits = model(inputs, class_labels=labels).logits
+
+# Sampling — compute combined logits with CFG scale 3.0:
+from elt.sampling.cfg import cfg_forward
+out = cfg_forward(model, inputs, labels, guidance_scale=3.0)
+```
+
+## 7d. Real data via WebDataset + VQ tokenizer
+
+```python
+from elt.data.webdataset_loader import webdataset_maskgit_loader
+from elt.tokenizers.safetensors_vq import SafetensorsVQTokenizer
+
+tok = SafetensorsVQTokenizer(
+    vocab_size=1024, num_tokens=256,
+    weights_dir=Path("weights/maskgit_vq"),
+    encoder_factory=MyEncoder, decoder_factory=MyDecoder,
+)
+loader = webdataset_maskgit_loader(
+    urls="pipe:aws s3 cp s3://imagenet/shard-{000..999}.tar -",
+    tokenizer=tok, mask_token_id=1023, batch_size=16,
+)
+iterator = iter(loader)
+
+def batch_fn(_step):
+    b = next(iterator)
+    return b.inputs, b.targets, b.mask
+```
+
+## 7e. FID / IS / FVD evaluation
+
+Math is weight-agnostic and validated in CI; feature extraction needs
+Inception-V3 (for FID/IS) or I3D (for FVD) weights.
+
+```python
+from elt.eval.inception import InceptionV3FeatureExtractor
+from elt.eval.fid import fid_from_features
+from elt.eval.is_score import inception_score_from_logits
+
+extractor = InceptionV3FeatureExtractor()  # downloads torchvision weights
+real_feats = extractor.features_of(real_images)   # (N, 2048)
+fake_feats = extractor.features_of(fake_images)
+print("FID", float(fid_from_features(real_feats, fake_feats)))
+
+fake_logits = extractor.logits_of(fake_images)    # (N, 1000)
+is_mean, is_std = inception_score_from_logits(fake_logits, splits=10)
+print(f"IS {is_mean:.2f} ± {is_std:.2f}")
+```
+
+For air-gapped hosts, point `InceptionV3FeatureExtractor(weights_path=...)`
+at a local safetensors export.
+
 ## 8. Paper-scale training template
 
 `examples/train_paper_scale.py` composes everything Track 2 ships:

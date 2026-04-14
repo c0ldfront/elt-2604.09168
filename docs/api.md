@@ -97,3 +97,66 @@ Nested overlay example: `ELT_CFG__TRAIN__BASE_LR=3e-4` overrides
 The logger is separate from `elt.security.audit`: the audit log is
 tamper-evident (SHA-256, append-only JSON lines); the runtime logger is for
 development and operations visibility.
+
+## Distributed (`elt.distributed`)
+
+- `init_ddp(backend="nccl")` → `(rank, world_size, device)`. Falls back to
+  single-rank when env vars are absent.
+- `is_main_process()` → `bool`.
+- `ddp_train(cfg, batch_fn, …)` — process-group init + DDP wrap + delegate
+  to `train_loop`. Audit/checkpoint writes gated to rank 0.
+- `fsdp_train(cfg, batch_fn, …)` — FSDP variant; wraps at
+  `TransformerLayer` granularity with `MixedPrecision(bf16)`.
+- `launch(fn, world_size=N, **kwargs)` — `torch.multiprocessing.spawn`
+  helper that sets the usual env vars.
+- `train_loop(... model_hook=...)` — bring-your-own wrapper;
+  `ddp_train`/`fsdp_train` use this hook internally.
+
+## Tokenizers (`elt.tokenizers`)
+
+- `VQTokenizer` — runtime-checkable Protocol with `vocab_size`,
+  `num_tokens`, `encode(images)` and `decode(tokens)`.
+- `TokenizationResult(tokens, latents)` — return value of `encode`.
+- `RandomVQTokenizer(vocab_size, num_tokens, seed)` — deterministic
+  pseudo-tokenizer for CI.
+- `SafetensorsVQTokenizer(vocab_size, num_tokens, weights_dir,
+  encoder_factory, decoder_factory)` — load a VQ-VAE from three
+  safetensors files (encoder/decoder/codebook).
+
+## Data (`elt.data`)
+
+- `TokenizedBatch(inputs, targets, mask, labels)` — the trainer-boundary
+  payload.
+- `maskgit_schedule(ratio)` — MaskGIT cosine schedule `cos(π/2 r)`.
+- `apply_maskgit_mask(targets, mask_token_id, mask_ratio, generator)` →
+  `(inputs, mask)`.
+- `webdataset_maskgit_loader(urls, tokenizer, mask_token_id, batch_size,
+  …)` — tar-streaming ImageNet loader that yields `TokenizedBatch`.
+
+## CFG (`elt.sampling.cfg`, `elt.training.cfg_drop`)
+
+- `combine_logits(cond, uncond, guidance_scale)` → CFG-combined logits.
+- `cfg_forward(model, tokens, labels, guidance_scale, loops)` — runs
+  conditional + unconditional passes and returns combined logits.
+- `apply_cfg_dropout(labels, null_class_id, drop_prob, generator)` —
+  train-time label drop (paper: 10%).
+
+## Evaluation (`elt.eval`)
+
+- `fid_from_features(real, fake)` → Tensor — FID math.
+- `gaussian_frechet_distance(mu1, sigma1, mu2, sigma2)` — low-level
+  Fréchet distance used by FID/FVD.
+- `inception_score_from_logits(logits, splits)` → `(mean, std)`.
+- `fvd_from_features(real, fake)` → Tensor — math matches FID; caller
+  supplies I3D features.
+- `FeatureExtractor` — Protocol for `features_of` + `logits_of`.
+- `LocalFeatureExtractor(nn.Module)` — wrap your own module.
+- `InceptionV3FeatureExtractor(weights_path=None)` — torchvision
+  Inception-V3; point `weights_path` at a local safetensors export for
+  air-gapped hosts.
+
+## LR finder (`elt.training.lr_find`)
+
+- `lr_find(cfg, batch_fn, lr_min, lr_max, steps, smoothing,
+  divergence_threshold)` → `LRFinderResult(lrs, losses, suggested_lr,
+  divergence_lr)`.

@@ -49,7 +49,7 @@ def webdataset_maskgit_loader(
     """
     try:
         # Deferred: webdataset is optional; imported only when the loader runs.
-        import webdataset as wds  # type: ignore[import-not-found]  # noqa: PLC0415
+        import webdataset as wds  # noqa: PLC0415
     except ImportError as exc:  # pragma: no cover
         msg = "webdataset is not installed; pip install webdataset"
         raise RuntimeError(msg) from exc

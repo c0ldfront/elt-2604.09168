@@ -30,27 +30,41 @@ this port. Update this file in the same commit that closes a bullet.
 | Pre-commit hooks | ✅ | `.pre-commit-config.yaml` |
 | STRIDE threat model | ✅ | `docs/threat-model.md` |
 
-## Training-scale — still open
+## Training-scale — shipped (2026-04-15)
 
-These are required to press "go" on a paper-scale reproduction. None are
-code-correctness issues; every one is infrastructure you plug in beside the
-existing `train_loop`.
+All six training-scale items previously listed here are now in-repo:
 
-- [ ] **Distributed training (DDP / FSDP)** — single-node only today.
-  Entry point would be a thin wrapper around `train_loop` that initializes a
-  process group and wraps the model in `DDP` or `FSDP` before calling it.
-- [ ] **Real ImageNet dataloader** — `examples/train_paper_scale.py` declares
-  the `batch_fn` contract; a WebDataset or FFCV loader for ImageNet-1k slots
-  in without touching the trainer.
-- [ ] **Pretrained VQ tokenizer** — paper uses MaskGIT for images, MAGVIT for
-  video. Port takes pre-tokenized integer sequences; tokenizer is separate.
-- [ ] **Classifier-free guidance (10% label drop at train, scale 3.0 at
-  sample)** — sampler supports variable `loops`; the label-drop is a dataloader
-  responsibility and guidance requires an unconditional-token head.
-- [ ] **FID / IS / FVD evaluation** — needs Inception weights and the paper's
-  eval protocol (50k samples, guidance sweep).
-- [ ] **Learning-rate finder / sweep tooling** — optional; useful before
-  committing to a 12-day run.
+- [x] **Distributed training (DDP / FSDP)** — `elt.distributed.{ddp,fsdp,launch}`
+  wrapping `train_loop` via a `model_hook`. Single-process degenerate path
+  exercised in CI. Multi-rank: run under `torchrun --nproc_per_node=N`.
+- [x] **Real ImageNet dataloader** — `elt.data.webdataset_loader` streams
+  WebDataset tar shards, runs a `VQTokenizer`, applies MaskGIT masking, and
+  yields `TokenizedBatch` instances compatible with the trainer's
+  `batch_fn`. Shard-aware for DDP/FSDP.
+- [x] **Pretrained VQ tokenizer** — `elt.tokenizers.VQTokenizer` Protocol
+  with two adapters: `RandomVQTokenizer` for CI and `SafetensorsVQTokenizer`
+  that loads `encoder.safetensors` + `decoder.safetensors` +
+  `codebook.safetensors`. Ship your own weights; the port does not
+  distribute MaskGIT/MAGVIT checkpoints.
+- [x] **Classifier-free guidance** — `MaskGITConfig.num_classes` declares a
+  class-conditional model with a reserved null-class id. Training:
+  `elt.training.cfg_drop.apply_cfg_dropout` (paper 10%). Sampling:
+  `elt.sampling.cfg.{combine_logits, cfg_forward}` (paper scale 3.0).
+- [x] **FID / IS / FVD evaluation** — `elt.eval.{fid, is_score, fvd,
+  inception}`. Math is validated against Gaussian analytics in CI. Feature
+  extraction uses `FeatureExtractor` Protocol; `InceptionV3FeatureExtractor`
+  loads torchvision weights (or local safetensors for air-gapped). I3D for
+  FVD is pluggable — supply your own Kinetics-pretrained extractor.
+- [x] **Learning-rate finder** — `elt.training.lr_find` runs an exponential
+  LR sweep with smoothed loss, reports divergence and steepest-descent
+  suggestion. Returns `LRFinderResult`.
+
+Still deferred intentionally (data and weights, not code):
+
+- Pretrained MaskGIT / MAGVIT / I3D / Inception-FID reference weights
+  (licenses + ~GB downloads; users supply their own).
+- Actual paper-scale training runs, FID numbers, and checkpoints (require
+  real data + compute; see `docs/reproduction.md` for the budget).
 
 ## Enterprise-hygiene — still open
 
