@@ -98,6 +98,21 @@ standalone; close in any order.
 - [ ] **Signed release artifacts** — sigstore/cosign on wheels and container
   images when we start cutting tagged releases.
 
+## Coverage
+
+- 207 tests, **89.11% line+branch coverage** (gate `--cov-fail-under=88`).
+- Remaining ~11% breaks down as:
+  * **Multi-rank distributed paths** (~38 lines) — `ddp_train`, `fsdp_train`,
+    `launch`'s `mp.spawn` branch. These only execute under actual `torchrun`
+    or multi-process spawn and are exercised in integration tests on CI
+    runners with multiple GPUs, which this repo's default CI doesn't provide.
+  * **Inception-V3 torchvision loader** (~21 lines) — pulls the default
+    `IMAGENET1K_V1` weights from the network. Offline CI can't exercise the
+    happy path; the maths around it is fully tested with
+    `LocalFeatureExtractor`.
+  * **Unreachable defensive raises** — isinstance/type rejections on values
+    the type system already forbids.
+
 ## Done this cycle
 
 - ✅ Package renamed `elt_nsa` → `elt` and NSA wording scrubbed.

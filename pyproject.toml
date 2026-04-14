@@ -98,7 +98,7 @@ source = ["src/elt"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 85
+fail_under = 88
 show_missing = true
 skip_covered = false
 exclude_lines = [

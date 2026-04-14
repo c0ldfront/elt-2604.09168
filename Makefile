@@ -42,7 +42,7 @@ test:
 	$(PY) -m pytest -q
 
 cov:
-	$(PY) -m pytest --cov=elt --cov-report=term --cov-report=xml --cov-fail-under=85
+	$(PY) -m pytest --cov=elt --cov-report=term --cov-report=xml --cov-fail-under=88
 
 smoke:
 	$(PY) examples/smoke_train.py

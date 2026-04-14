@@ -28,7 +28,7 @@ jobs:
       - name: Type check
         run: . .venv/bin/activate && mypy src/elt
       - name: Tests + coverage
-        run: . .venv/bin/activate && pytest --cov=elt --cov-report=term --cov-fail-under=85
+        run: . .venv/bin/activate && pytest --cov=elt --cov-report=term --cov-fail-under=88
       - name: Security audit
         run: |
           . .venv/bin/activate
